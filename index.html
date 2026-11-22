@@ -45,9 +45,11 @@
       <aside class="score-panel operator" id="cham-diem" aria-labelledby="score-title" tabindex="-1">
         <div class="panel-head"><h3 id="score-title">Nhập điểm</h3><a class="mobile-jump" href="#diem-cac-doi">Xem bảng điểm</a></div>
         <div id="qualification" hidden>
-          <p>Chọn đúng 4 đội vào vòng cuối. Nếu đồng điểm, chọn theo quyết định của BTC.</p>
+          <p>Chọn đúng 4 đội vào vòng cuối.</p>
+          <p id="qualification-tie" hidden>Có đội đồng điểm ở suất cuối. Sau câu hỏi phụ, chọn các đội đi tiếp theo kết quả của BTC.</p>
           <div class="choices" id="finalist-choices"></div>
           <button id="confirm-finalists" class="primary" type="button">Xác nhận 4 đội</button>
+          <button id="cancel-finalists" class="outline" type="button" hidden>Hủy đổi đội</button>
         </div>
         <form id="score-form">
           <p id="question-label"></p>

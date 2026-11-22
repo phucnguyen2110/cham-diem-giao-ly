@@ -12,25 +12,33 @@ const initial = () => ({
   entries: [],
   finalists: [],
 });
+let storageError = false;
 function readState() {
   try {
-    return JSON.parse(localStorage.getItem(key)) || initial();
+    const saved = localStorage.getItem(key);
+    const result = saved === null ? initial() : validateState(JSON.parse(saved));
+    storageError = false;
+    return result;
   } catch {
+    storageError = true;
     return initial();
   }
 }
 
 function parseBackup(text) {
   const file = JSON.parse(text);
-  if (file.format !== 'cho-cau-scoreboard' || file.version !== 1) throw new Error('File không đúng định dạng sao lưu của bảng điểm.');
-  const data = file.state;
+  if (file?.format !== 'cho-cau-scoreboard' || file.version !== 1) throw new Error('File không đúng định dạng sao lưu của bảng điểm.');
+  return validateState(file.state);
+}
+
+function validateState(data) {
   const teamId = (id) => Number.isInteger(id) && id >= 0 && id < 9;
   const teamList = (ids) => Array.isArray(ids) && ids.every(teamId) && new Set(ids).size === ids.length;
   if (!data || !Array.isArray(data.names) || data.names.length !== 9 ||
       !data.names.every((name) => typeof name === 'string' && name.trim().length > 0 && name.length <= 32) ||
       !Number.isInteger(data.round) || data.round < 0 || data.round > 2 ||
       !teamList(data.finalists) || ![0, 4].includes(data.finalists.length) ||
-      !Array.isArray(data.entries) || data.entries.length > 10000) {
+      !Array.isArray(data.entries)) {
     throw new Error('Tên đội, vòng thi hoặc danh sách đội trong file không hợp lệ.');
   }
   const ids = new Set();
@@ -66,7 +74,6 @@ function parseBackup(text) {
   return { names: data.names, round: data.round, finalists: data.finalists, entries };
 }
 let state = readState();
-let displayWindow;
 let confirmAction;
 let keyword = false;
 let editingFinalists = false;
@@ -82,14 +89,15 @@ function node(tag, className, content) {
   return item;
 }
 
-function store(next) {
+function store(next, replacing = false) {
+  if (storageError && !replacing) return false;
   try {
     localStorage.setItem(key, JSON.stringify(next));
   } catch {
     return false;
   }
+  storageError = false;
   state = next;
-  if (displayWindow && !displayWindow.closed) displayWindow.postMessage({ key, state }, '*');
   return true;
 }
 
@@ -244,13 +252,13 @@ function questionNumber() {
   return null;
 }
 
-function chooseTeam(id, checked) {
+function chooseTeam({ id, name, total }, checked) {
   const label = node('label', 'choice');
   const input = node('input', '');
   input.type = 'checkbox';
   input.value = id;
   input.checked = checked;
-  label.append(input, node('span', '', state.names[id]));
+  label.append(input, node('span', '', name + ' · ' + total + ' điểm'));
   return label;
 }
 
@@ -278,8 +286,15 @@ function renderForm() {
   selection.hidden = !needFinalists;
   form.hidden = needFinalists;
   if (needFinalists) {
-    const suggested = state.finalists.length ? state.finalists : totals().slice(0, 4).map((team) => team.id);
-    $('#finalist-choices').replaceChildren(...state.names.map((_, id) => chooseTeam(id, suggested.includes(id))));
+    const ranked = totals();
+    const cutoff = ranked[3].total;
+    const tied = cutoff === ranked[4].total;
+    const suggested = state.finalists.length ? state.finalists :
+      (tied ? ranked.filter((team) => team.total > cutoff) : ranked.slice(0, 4)).map((team) => team.id);
+    $('#qualification-tie').hidden = !tied;
+    $('#cancel-finalists').hidden = !editingFinalists;
+    ranked.sort((a, b) => a.id - b.id);
+    $('#finalist-choices').replaceChildren(...ranked.map((team) => chooseTeam(team, suggested.includes(team.id))));
     return;
   }
 
@@ -307,6 +322,7 @@ function renderForm() {
     edit.type = 'button';
     edit.onclick = () => {
       editingFinalists = true;
+      $('#status').textContent = '';
       renderForm();
       $('#finalist-choices input').focus();
     };
@@ -401,6 +417,9 @@ function renderRounds() {
 function render(changed) {
   renderBoard(changed);
   if (!projector) {
+    $('#save-status').textContent = storageError
+      ? 'Không đọc được điểm đã lưu. Có thể khôi phục từ file sao lưu.'
+      : 'Điểm lưu trên trình duyệt này';
     renderRounds();
     renderForm();
   }
@@ -451,7 +470,6 @@ function renderHistory() {
 
 if (projector) {
   document.body.classList.add('projector');
-  window.opener?.postMessage({ key, ready: true }, '*');
   const touchScreen = matchMedia('(pointer: coarse)').matches;
   $('#fullscreen').hidden = touchScreen && !document.fullscreenEnabled;
   $('#fullscreen').onclick = async () => {
@@ -473,7 +491,12 @@ if (projector) {
     $('#backup').showModal();
   };
   $('#export-backup').onclick = () => {
-    const file = { format: 'cho-cau-scoreboard', version: 1, exportedAt: new Date().toISOString(), state: readState() };
+    const saved = readState();
+    if (storageError) {
+      $('#backup-status').textContent = 'Không đọc được điểm đã lưu để xuất file.';
+      return;
+    }
+    const file = { format: 'cho-cau-scoreboard', version: 1, exportedAt: new Date().toISOString(), state: saved };
     const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
     const link = node('a', '');
     link.href = url;
@@ -495,7 +518,7 @@ if (projector) {
       requestConfirm('Khôi phục điểm từ file',
         'File có 9 đội, ' + restored.entries.length + ' lần ghi điểm và đang ở vòng ' + (restored.round + 1) +
         '. Dữ liệu hiện tại sẽ được thay bằng dữ liệu trong file. Hãy xuất sao lưu trước nếu cần giữ điểm hiện tại.', () => {
-          if (!store(restored)) {
+          if (!store(restored, true)) {
             $('#backup-status').textContent = 'Trình duyệt chưa lưu được dữ liệu. Vui lòng thử lại.';
             return;
           }
@@ -546,10 +569,10 @@ if (projector) {
   $('#present').onclick = (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.currentTarget;
-    displayWindow = window.open(link.href, link.target, 'popup,width=1200,height=800');
-    if (displayWindow) {
+    const display = window.open(link.href, link.target, 'popup,width=1200,height=800');
+    if (display) {
       event.preventDefault();
-      displayWindow.focus();
+      display.focus();
     }
   };
   $('#question-points').addEventListener('input', updateAnswers);
@@ -566,7 +589,9 @@ if (projector) {
     const number = keyword ? 'keyword' : questionNumber();
     const points = $('#question-points').valueAsNumber;
     const current = readState();
-    if (current.round !== round || !number || current.entries.some((entry) => entry.round === round && entry.number === number)) {
+    const finalistsChanged = round === 2 && current.finalists.join(',') !== state.finalists.join(',');
+    if (current.round !== round || finalistsChanged || !number ||
+        current.entries.some((entry) => entry.round === round && entry.number === number)) {
       state = current;
       render();
       $('#status').textContent = 'Bảng điểm đã thay đổi. Vui lòng kiểm tra câu hiện tại.';
@@ -589,13 +614,28 @@ if (projector) {
     $('#question-points').focus();
   };
 
+  $('#cancel-finalists').onclick = () => {
+    editingFinalists = false;
+    $('#status').textContent = '';
+    renderForm();
+    $('.edit-finalists')?.focus();
+  };
   $('#confirm-finalists').onclick = () => {
     const ids = [...$('#finalist-choices').querySelectorAll(':checked')].map((input) => Number(input.value));
     if (ids.length !== 4) {
       $('#status').textContent = 'Hãy chọn đúng 4 đội.';
       return;
     }
-    if (!store({ ...readState(), finalists: ids })) {
+    const current = readState();
+    if (current.round !== 2 || current.entries.some((entry) => entry.round === 2) ||
+        current.finalists.join(',') !== state.finalists.join(',')) {
+      state = current;
+      editingFinalists = false;
+      render();
+      $('#status').textContent = 'Vòng cuối đã thay đổi. Vui lòng kiểm tra lại danh sách đội.';
+      return;
+    }
+    if (!store({ ...current, finalists: ids })) {
       $('#status').textContent = 'Trình duyệt chưa lưu được danh sách.';
       return;
     }
@@ -657,20 +697,16 @@ if (projector) {
 }
 
 window.addEventListener('storage', (event) => {
-  if (event.key === key) {
+  if (event.storageArea === localStorage && (event.key === key || event.key === null)) {
+    const previous = state;
     state = readState();
+    if (previous.round !== state.round || previous.finalists.join(',') !== state.finalists.join(',') ||
+        state.entries.some((entry) => entry.round === 2)) {
+      editingFinalists = false;
+    }
+    if (previous.round !== state.round) keyword = false;
     render();
     if ($('#history').open) renderHistory();
-  }
-});
-window.addEventListener('message', (event) => {
-  if (event.data?.key !== key) return;
-  if (projector && event.source === window.opener && event.data.state) {
-    state = event.data.state;
-    renderBoard();
-  }
-  if (!projector && event.source === displayWindow && event.data.ready) {
-    displayWindow.postMessage({ key, state }, '*');
   }
 });
 render();
