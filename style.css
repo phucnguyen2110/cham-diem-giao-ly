@@ -294,7 +294,7 @@ dialog h2{margin:0;letter-spacing:-.04em}
   .point-controls #question-points,.point,.mast-actions .outline{min-height:44px}
   .point-controls>label{min-width:98px}
 }
-@media(min-width:900px) and (min-height:560px){
+@media(min-width:761px) and (min-height:520px){
   body.projector{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100dvh}
   .projector .wrap{width:calc(100% - clamp(36px,5vw,112px))}
   .projector .mast-inner{min-height:52px}
@@ -313,10 +313,16 @@ dialog h2{margin:0;letter-spacing:-.04em}
   .projector .departing-grid{height:var(--departing-height)}
   .projector .team-card{padding:clamp(8px,1.5vw,26px)}
   .projector .team-name{font-size:clamp(1.1rem,min(2.5vw,4.5dvh),3.6rem)}
-  .projector .team-score{font-size:clamp(2.35rem,min(7vw,9.5dvh),10rem)}
+  .projector .team-score{font-size:clamp(2rem,min(5.5vw,9.5dvh),10rem)}
   .projector .team-score span{font-size:clamp(.55rem,1.2dvh,.9rem)}
   .projector .final-banner,.projector footer{display:none}
   .projector .audience-final{display:inline}
+}
+@media(min-width:761px) and (min-height:520px) and (max-height:650px){
+  .projector .hero-inner{min-height:112px}
+  .projector .hero-copy{padding-block:8px}
+  .projector .team-card{padding:8px}
+  .projector .team-name{font-size:clamp(.95rem,2vw,1.35rem)}
 }
 @media(max-width:760px){
   .wrap{width:calc(100% - 32px)}

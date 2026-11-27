@@ -130,7 +130,7 @@ function renderBoard(changed = []) {
   const board = $('#board');
   const finalistView = state.round === 2 && state.finalists.length === 4;
   const signature = finalistView ? state.finalists.join(',') : '';
-  const shouldReveal = finalistView && signature !== finalistSignature &&
+  const shouldReveal = finalistView && !finalistSignature &&
     board.childElementCount > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (shouldReveal) revealFinalists(board);
   if (!finalistView && finalistSignature) {
